@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#14121f">
+<title>Chi sono? · party game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+:root{
+  --ink:#14121f; --ink2:#1f1c30; --ink3:#2c2843; --paper:#f6f1e7; --mute:#9d97b8;
+  --sun:#ffd23f; --coral:#ff5d73; --mint:#3ddc97; --sky:#5aa9ff;
+  --r:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);
+  font-family:"Bricolage Grotesque",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+body{min-height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+.view{display:none;min-height:100dvh;padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));
+  max-width:560px;margin:0 auto;flex-direction:column;gap:16px}
+.view.on{display:flex}
+h1{font-size:clamp(44px,13vw,72px);line-height:.9;margin:8px 0 0;font-weight:800;letter-spacing:-.03em}
+h1 em{font-style:normal;color:var(--sun)}
+h2{font-size:28px;margin:0;font-weight:800;letter-spacing:-.02em}
+p{margin:0;line-height:1.45}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+.card{background:var(--ink2);border-radius:var(--r);padding:18px}
+label.f{display:block;font-size:13px;color:var(--mute);margin:0 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+input[type=text],select,textarea{width:100%;background:var(--ink3);border:2px solid transparent;border-radius:12px;padding:14px;font-size:18px;outline:none}
+input[type=text]:focus,textarea:focus,select:focus{border-color:var(--sun)}
+textarea{min-height:90px;font-size:16px;resize:vertical}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:19px;font-weight:800;cursor:pointer;
+  background:var(--sun);color:var(--ink);transition:transform .08s}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:var(--ink3);color:var(--paper)}
+.btn.mint{background:var(--mint)}
+.btn.coral{background:var(--coral);color:#fff}
+.btn:disabled{opacity:.4}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--ink3)}
+.code{font-size:56px;font-weight:800;letter-spacing:.12em;color:var(--sun);line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--ink3);background:transparent;border-radius:999px;padding:8px 14px;font-size:15px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.players{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.players li{display:flex;align-items:center;gap:10px;background:var(--ink3);border-radius:12px;padding:10px 14px;font-weight:600}
+.players li .sc{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--sun);font-weight:800}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mint);flex:none}
+.dot.off{background:#555}
+.tag{font-size:11px;background:var(--sun);color:var(--ink);border-radius:6px;padding:2px 6px;font-weight:800}
+.qr{background:#fff;border-radius:12px;padding:8px;width:132px;height:132px;flex:none}
+.qr img,.qr svg{width:100%;height:100%;display:block}
+.lobbyTop{display:flex;gap:16px;align-items:center}
+.top{display:flex;justify-content:space-between;align-items:center}
+.link{background:none;border:0;color:var(--mute);font-size:14px;text-decoration:underline;cursor:pointer;padding:4px}
+.big{font-size:clamp(30px,9vw,46px);font-weight:800;line-height:1.05;letter-spacing:-.02em}
+.timer{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--ink3);border-radius:10px;padding:6px 12px}
+.timer.hot{background:var(--coral);color:#fff}
+.namecard{background:var(--paper);color:var(--ink);border-radius:var(--r);padding:24px 18px;text-align:center}
+.namecard .cat{font-size:13px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;opacity:.55}
+.namecard .nm{font-size:clamp(34px,10vw,54px);font-weight:800;line-height:1.02;margin-top:6px;letter-spacing:-.02em}
+.log{display:flex;flex-wrap:wrap;gap:6px}
+.log span{font-size:14px;padding:5px 10px;border-radius:8px;font-weight:600}
+.log .ok{background:rgba(61,220,151,.18);color:var(--mint)}
+.log .ko{background:rgba(255,93,115,.15);color:var(--coral);text-decoration:line-through}
+.markbtns{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:auto}
+.markbtns .btn{padding:26px 10px;font-size:22px}
+.howto{display:grid;gap:10px;font-size:15px}
+.howto b{color:var(--sun)}
+.check{display:flex;align-items:center;gap:10px;font-size:16px}
+.check input{width:22px;height:22px;accent-color:var(--sun)}
+/* countdown */
+#v-count{align-items:center;justify-content:center;text-align:center}
+#countNum{font-size:40vmin;font-weight:800;color:var(--sun);line-height:1}
+/* guesser fullscreen */
+#v-guess{max-width:none;padding:0;position:fixed;inset:0;background:var(--sun);color:var(--ink);gap:0}
+#v-guess.on{display:flex}
+#gHead{display:flex;justify-content:space-between;align-items:center;padding:max(10px,env(safe-area-inset-top)) 16px 0;font-weight:800}
+#gHead .timer{background:var(--ink);color:var(--sun)}
+#gWrap{flex:1;display:flex;align-items:center;justify-content:center;padding:8px 18px;overflow:hidden;min-height:0}
+#gWrap>div{text-align:center;width:100%}
+#gName{font-weight:800;text-align:center;line-height:.98;letter-spacing:-.03em;word-break:normal;overflow-wrap:normal}
+#gCat{font-size:16px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;opacity:.55}
+#gTaps{display:grid;grid-template-columns:1fr 1fr;height:64px}
+#gTaps button{border:0;font-weight:800;font-size:16px;letter-spacing:.08em;cursor:pointer;opacity:.9}
+#gTaps .p{background:rgba(20,18,31,.12);color:var(--ink)}
+#gTaps .o{background:var(--ink);color:var(--mint)}
+.flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:50;display:flex;align-items:center;justify-content:center;
+  font-size:22vmin;font-weight:800;color:#fff}
+.flash.go{animation:fl .7s ease-out}
+@keyframes fl{0%{opacity:.95}100%{opacity:0}}
+.rank li:first-child{background:var(--sun);color:var(--ink)}
+.rank li:first-child .sc{color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--paper);color:var(--ink);padding:10px 16px;border-radius:10px;font-weight:700;z-index:99;opacity:0;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<section class="view on" id="v-home">
+  <h1>Chi<br><em>sono?</em></h1>
+  <p class="mute">Ognuno a turno tiene il telefono sulla fronte con lo schermo verso gli altri, che gli danno indizi finché non indovina il personaggio.</p>
+  <div class="card">
+    <label class="f" for="inName">Il tuo nome</label>
+    <input type="text" id="inName" maxlength="16" placeholder="Es. Dan" autocomplete="off">
+  </div>
+  <button class="btn" id="bCreate">Crea una stanza</button>
+  <div class="or">oppure entra in una stanza</div>
+  <div class="row">
+    <input type="text" id="inCode" maxlength="4" placeholder="CODICE" style="text-transform:uppercase;letter-spacing:.2em;text-align:center;font-weight:800">
+    <button class="btn ghost" id="bJoin" style="flex:.7">Entra</button>
+  </div>
+  <p class="mute small" id="homeMsg"></p>
+</section>
+
+<!-- LOBBY -->
+<section class="view" id="v-lobby">
+  <div class="top"><span class="mute small">Stanza</span><button class="link" data-leave>Esci</button></div>
+  <div class="lobbyTop">
+    <div class="qr" id="qr"></div>
+    <div>
+      <div class="code" id="lCode">····</div>
+      <p class="mute small" style="margin:8px 0">Inquadra il QR o inserisci il codice</p>
+      <button class="btn ghost" id="bShare" style="padding:10px;font-size:15px">Condividi link</button>
+    </div>
+  </div>
+  <div class="card">
+    <label class="f">Giocatori</label>
+    <ul class="players" id="lPlayers"></ul>
+  </div>
+  <div id="hostSettings" class="card" style="display:none;display:none">
+    <label class="f">Categorie</label>
+    <div class="chips" id="catChips"></div>
+    <div class="row" style="margin-top:14px">
+      <div><label class="f" for="selDur">Tempo per turno</label>
+        <select id="selDur"><option value="45">45 s</option><option value="60" selected>60 s</option><option value="90">90 s</option><option value="120">2 min</option></select></div>
+      <div><label class="f" for="selRounds">Giri</label>
+        <select id="selRounds"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+    </div>
+    <div style="margin-top:14px">
+      <label class="f" for="taCustom">Personaggi vostri (uno per riga)</label>
+      <textarea id="taCustom" placeholder="Zio Franco&#10;Il prof di mate"></textarea>
+    </div>
+  </div>
+  <button class="btn" id="bStart" style="display:none">Inizia la partita</button>
+  <p class="mute small" id="lWait" style="text-align:center">In attesa che l'host avvii la partita…</p>
+</section>
+
+<!-- READY -->
+<section class="view" id="v-ready">
+  <div class="top"><span class="mute small" id="rRound"></span><button class="link" data-leave>Esci</button></div>
+  <p class="mute">Tocca a</p>
+  <div class="big" id="rWho"></div>
+  <div id="rMe" class="card howto">
+    <div>1 · Tocca <b>Sono pronto</b>: hai 3 secondi per metterti il telefono sulla fronte, <b>in orizzontale</b> e con lo schermo verso gli altri.</div>
+    <div>2 · Gli altri ti danno indizi senza dire il nome.</div>
+    <div>3 · <b>Abbassa la testa</b> se indovini, <b>alzala</b> per passare. Anche gli altri possono segnare dal loro telefono.</div>
+    <label class="check"><input type="checkbox" id="tiltChk" checked> Usa l'inclinazione del telefono</label>
+  </div>
+  <div id="rOther" class="card howto">
+    <div>Quando <b id="rWho2"></b> è pronto vedrai il personaggio anche sul tuo schermo.</div>
+    <div>Dai indizi senza dire il nome e segna <b>Indovinato</b> o <b>Passa</b>.</div>
+  </div>
+  <button class="btn mint" id="bReady">Sono pronto</button>
+  <button class="btn ghost" id="bSkip" style="display:none">Salta questo giocatore</button>
+  <div class="card"><label class="f">Classifica</label><ul class="players" id="rScores"></ul></div>
+</section>
+
+<!-- COUNTDOWN -->
+<section class="view" id="v-count">
+  <p class="mute" id="cWho"></p>
+  <div id="countNum">3</div>
+  <p class="mute">Telefono sulla fronte!</p>
+</section>
+
+<!-- GUESSER -->
+<section class="view" id="v-guess">
+  <div id="gHead"><span id="gCount">0 ✓</span><span class="timer" id="gTimer">60</span></div>
+  <div id="gWrap"><div><div id="gCat"></div><div id="gName"></div></div></div>
+  <div id="gTaps"><button class="p" data-mark="0">← PASSA</button><button class="o" data-mark="1">PRESO ✓</button></div>
+</section>
+
+<!-- CLUE GIVERS -->
+<section class="view" id="v-clue">
+  <div class="top"><span class="mute" id="kWho"></span><span class="timer" id="kTimer">60</span></div>
+  <div class="namecard"><div class="cat" id="kCat"></div><div class="nm" id="kName"></div></div>
+  <p class="mute small" style="text-align:center">Fai indovinare a <b id="kWho2"></b>, senza dire il nome!</p>
+  <div class="log" id="kLog"></div>
+  <div class="markbtns">
+    <button class="btn ghost" data-mark="0">Passa →</button>
+    <button class="btn mint" data-mark="1">Indovinato ✓</button>
+  </div>
+</section>
+
+<!-- TURN END -->
+<section class="view" id="v-turnend">
+  <div class="top"><span class="mute small">Tempo scaduto</span><button class="link" data-leave>Esci</button></div>
+  <div class="big" id="tTitle"></div>
+  <div class="log" id="tLog"></div>
+  <div class="card"><label class="f">Classifica</label><ul class="players" id="tScores"></ul></div>
+  <button class="btn" id="bNext">Prossimo turno</button>
+</section>
+
+<!-- GAME OVER -->
+<section class="view" id="v-over">
+  <h1>Fine<br><em>partita</em></h1>
+  <div class="big" id="oWinner"></div>
+  <div class="card"><ul class="players rank" id="oScores"></ul></div>
+  <button class="btn" id="bAgain" style="display:none">Rivincita</button>
+  <button class="btn ghost" data-leave>Esci</button>
+</section>
+
+<!-- ERROR -->
+<section class="view" id="v-err">
+  <h2>Ops</h2>
+  <p id="errMsg"></p>
+  <button class="btn" id="bRetry">Riprova</button>
+  <button class="btn ghost" data-leave>Torna all'inizio</button>
+</section>
+
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- Personaggi ---------------- */
+const CATS = {
+  cinema:{label:'Cinema & TV', list:`Leonardo DiCaprio|Brad Pitt|Angelina Jolie|Tom Cruise|Johnny Depp|Meryl Streep|Julia Roberts|Marilyn Monroe|Charlie Chaplin|Audrey Hepburn|Sophia Loren|Roberto Benigni|Totò|Alberto Sordi|Marcello Mastroianni|Monica Bellucci|Checco Zalone|Carlo Verdone|Paolo Sorrentino|Federico Fellini|Steven Spielberg|Quentin Tarantino|Alfred Hitchcock|Morgan Freeman|Robert De Niro|Al Pacino|Will Smith|Keanu Reeves|Arnold Schwarzenegger|Sylvester Stallone|Jim Carrey|Scarlett Johansson|Zendaya|Tom Hanks|Jack Nicholson|Clint Eastwood|Bud Spencer|Terence Hill|Pierfrancesco Favino|Margot Robbie|Jennifer Aniston|Rowan Atkinson|Paola Cortellesi|Massimo Troisi|Nicole Kidman`},
+  musica:{label:'Musica', list:`Freddie Mercury|Michael Jackson|Madonna|Elvis Presley|John Lennon|Paul McCartney|Mick Jagger|David Bowie|Bob Marley|Lady Gaga|Beyoncé|Rihanna|Taylor Swift|Ed Sheeran|Adele|Eminem|Bob Dylan|Elton John|Shakira|Bruce Springsteen|Kurt Cobain|Amy Winehouse|Vasco Rossi|Laura Pausini|Eros Ramazzotti|Zucchero|Gianna Nannini|Andrea Bocelli|Luciano Pavarotti|Lucio Dalla|Lucio Battisti|Fabrizio De André|Adriano Celentano|Mina|Jovanotti|Ligabue|Damiano David|Elodie|Marco Mengoni|Tiziano Ferro|Annalisa|Sfera Ebbasta|Mozart|Beethoven|Giuseppe Verdi|Ennio Morricone|Bad Bunny|Gianni Morandi|Renato Zero|Al Bano`},
+  sport:{label:'Sport', list:`Cristiano Ronaldo|Lionel Messi|Diego Maradona|Pelé|Francesco Totti|Alessandro Del Piero|Roberto Baggio|Gianluigi Buffon|Paolo Maldini|Zlatan Ibrahimović|Valentino Rossi|Michael Schumacher|Lewis Hamilton|Ayrton Senna|Jannik Sinner|Roger Federer|Rafael Nadal|Novak Djokovic|Serena Williams|Usain Bolt|Michael Jordan|LeBron James|Kobe Bryant|Muhammad Ali|Mike Tyson|Federica Pellegrini|Alberto Tomba|Marco Pantani|Sofia Goggia|Gianmarco Tamberi|Marcell Jacobs|Michael Phelps|Tiger Woods|Kylian Mbappé|Carlo Ancelotti|José Mourinho|Erling Haaland|Bebe Vio|Simone Biles|Charles Leclerc`},
+  storia:{label:'Storia & Arte', list:`Giulio Cesare|Napoleone Bonaparte|Cleopatra|Alessandro Magno|Cristoforo Colombo|Marco Polo|Giuseppe Garibaldi|Leonardo da Vinci|Michelangelo|Raffaello|Caravaggio|Vincent van Gogh|Pablo Picasso|Frida Kahlo|Salvador Dalí|Claude Monet|Dante Alighieri|William Shakespeare|Giacomo Leopardi|Alessandro Manzoni|Mahatma Gandhi|Martin Luther King|Nelson Mandela|Abraham Lincoln|John F. Kennedy|Winston Churchill|Regina Elisabetta II|Giovanna d'Arco|Papa Francesco|Madre Teresa|Lady Diana|Che Guevara|Nerone|Lorenzo il Magnifico|Maria Antonietta|Barack Obama|San Francesco d'Assisi|Galileo Galilei|Giacomo Casanova|Agatha Christie`},
+  scienza:{label:'Scienza & Business', list:`Albert Einstein|Isaac Newton|Marie Curie|Charles Darwin|Nikola Tesla|Thomas Edison|Stephen Hawking|Rita Levi-Montalcini|Guglielmo Marconi|Enrico Fermi|Alessandro Volta|Margherita Hack|Samantha Cristoforetti|Neil Armstrong|Jurij Gagarin|Steve Jobs|Bill Gates|Mark Zuckerberg|Elon Musk|Jeff Bezos|Alan Turing|Sigmund Freud|Pitagora|Archimede|Aristotele|Socrate|Platone|Ada Lovelace|Louis Pasteur|Alexander Fleming|Maria Montessori|Piero Angela|Alberto Angela|Enzo Ferrari|Giorgio Armani|Coco Chanel|Walt Disney|Michele Ferrero|Gianni Versace`},
+  fantasia:{label:'Personaggi di fantasia', list:`Harry Potter|Topolino|Paperino|Pinocchio|Sherlock Holmes|Batman|Superman|Spider-Man|Darth Vader|Super Mario|Biancaneve|Cenerentola|Shrek|Homer Simpson|James Bond|Frodo|Gandalf|Indiana Jones|Tarzan|Peter Pan|Cappuccetto Rosso|Dracula|Frankenstein|Babbo Natale|Zorro|Il Piccolo Principe|Don Chisciotte|Lupin III|Goku|Pikachu|Wonder Woman|Hulk|Iron Man|Jack Sparrow|Forrest Gump|Rocky Balboa|Fantozzi|Il commissario Montalbano|Geronimo Stilton|Dylan Dog|Paperon de' Paperoni|Asterix|Hello Kitty|Sonic|Mary Poppins`},
+  tv:{label:'TV & web Italia', list:`Fiorello|Gerry Scotti|Maria De Filippi|Carlo Conti|Amadeus|Paolo Bonolis|Mike Bongiorno|Pippo Baudo|Raffaella Carrà|Barbara D'Urso|Antonella Clerici|Alessandro Cattelan|Chiara Ferragni|Fedez|Belén Rodríguez|Simona Ventura|Bruno Vespa|Fabio Fazio|Luciana Littizzetto|Alessandro Borghese|Carlo Cracco|Antonino Cannavacciuolo|Bruno Barbieri|Benedetta Rossi|Enrico Mentana|Stefano De Martino|Michelle Hunziker|Elettra Lamborghini|Khaby Lame|Diletta Leotta|Max Giusti|Teo Mammucari|Giorgio Panariello|Ficarra e Picone|Aldo Giovanni e Giacomo`}
+};
+for (const k in CATS) CATS[k].list = CATS[k].list.split('|');
+
+/* ---------------- Utility ---------------- */
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PREFIX = 'chisono-party-v1-';
+const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const code4 = () => Array.from({length:4}, () => ALPH[Math.floor(Math.random()*ALPH.length)]).join('');
+const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const store = { get(k){ try{return localStorage.getItem(k)}catch(e){return null} }, set(k,v){ try{localStorage.setItem(k,v)}catch(e){} } };
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),1800); }
+function show(id){ $$('.view').forEach(v => v.classList.toggle('on', v.id === id)); }
+
+let wakeLock = null;
+async function keepAwake(){ try{ if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && peer) keepAwake(); });
+
+let actx = null;
+function beep(f=660, d=.12, type='sine', vol=.25){
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + d);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
+  }catch(e){}
+}
+
+/* ---------------- Stato di rete ---------------- */
+let peer = null, isHost = false, hostConn = null, myId = null, myName = '', roomCode = '';
+const conns = new Map();      // host: peerId -> connection
+let state = null;             // ultimo stato ricevuto (tutti)
+let localEnd = 0;             // scadenza locale del timer corrente
+let S = null;                 // stato autorevole (solo host)
+const settings = { cats: new Set(Object.keys(CATS)), duration: 60, rounds: 2, custom: '' };
+
+/* ---------------- HOST ---------------- */
+function createRoom(){
+  isHost = true; roomCode = code4();
+  $('#homeMsg').textContent = 'Creo la stanza…';
+  peer = new Peer(PREFIX + roomCode);
+  peer.on('open', () => {
+    myId = 'host';
+    S = { phase:'lobby', code:roomCode, players:[], turnIndex:0, round:1, rounds:2, duration:60, current:null, log:[], deck:[], endsAt:0, lastMark:0 };
+    S.players.push({ id:'host', name:myName, score:0, connected:true, host:true });
+    keepAwake(); buildChips(); broadcast();
+    setInterval(hostTick, 200);
+  });
+  peer.on('connection', conn => {
+    conn.on('data', d => handle(conn.peer, d, conn));
+    conn.on('close', () => { const p = S && S.players.find(x => x.id === conn.peer); conns.delete(conn.peer); if (p){ p.connected = false; broadcast(); } });
+  });
+  peer.on('disconnected', () => { try{ peer.reconnect(); }catch(e){} });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id'){ peer.destroy(); createRoom(); return; }
+    if (!S) fail('Non riesco a creare la stanza (' + e.type + '). Controlla la connessione.');
+  });
+}
+
+function publicState(){
+  const { deck, lastMark, endsAt, ...rest } = S;
+  return { ...rest, deckLeft: deck.length, remaining: Math.max(0, endsAt - Date.now()) };
+}
+function broadcast(){
+  const st = publicState();
+  for (const c of conns.values()) if (c.open) { try{ c.send({ type:'state', state:st }); }catch(e){} }
+  onState(st);
+}
+function activeP(){ return S.players[S.turnIndex]; }
+function buildDeck(){
+  const seen = new Set(), deck = [];
+  for (const k of settings.cats) for (const n of CATS[k].list) if (!seen.has(n)) { seen.add(n); deck.push({ n, c: CATS[k].label }); }
+  settings.custom.split('\n').map(s => s.trim()).filter(Boolean).forEach(n => { if (!seen.has(n)) { seen.add(n); deck.push({ n, c:'Personalizzato' }); } });
+  return shuffle(deck);
+}
+function draw(){ return S.deck.pop() || null; }
+function endTurn(){ S.phase = 'turnEnd'; S.current = null; S.endsAt = 0; }
+function advance(){
+  const n = S.players.length; let i = S.turnIndex;
+  for (let k = 0; k < n; k++){
+    i++;
+    if (i >= n){ i = 0; S.round++; if (S.round > S.rounds){ S.phase = 'over'; return; } }
+    if (S.players[i].connected) break;
+  }
+  S.turnIndex = i; S.phase = 'ready'; S.log = []; S.current = null;
+}
+function hostTick(){
+  if (!S) return;
+  const now = Date.now();
+  if (S.phase === 'countdown' && now >= S.endsAt){
+    S.phase = 'playing'; S.log = []; S.current = draw(); S.endsAt = now + S.duration * 1000;
+    if (!S.current) endTurn();
+    broadcast();
+  } else if (S.phase === 'playing' && now >= S.endsAt){
+    endTurn(); broadcast();
+  }
+}
+function handle(id, m, conn){
+  if (!S || !m) return;
+  const isActive = activeP() && activeP().id === id;
+  switch (m.type){
+    case 'join': {
+      let name = String(m.name || 'Giocatore').trim().slice(0,16) || 'Giocatore';
+      let p = S.players.find(x => x.name === name && !x.connected && !x.host);
+      if (p){ p.id = id; p.connected = true; }
+      else {
+        const base = name; let k = 2;
+        while (S.players.some(x => x.name === name)) name = base + ' ' + k++;
+        S.players.push({ id, name, score:0, connected:true });
+      }
+      if (conn) conns.set(id, conn);
+      break;
+    }
+    case 'start':
+      if (id !== 'host') return;
+      settings.duration = +$('#selDur').value; settings.rounds = +$('#selRounds').value; settings.custom = $('#taCustom').value;
+      S.deck = buildDeck();
+      if (!S.deck.length){ toast('Scegli almeno una categoria'); return; }
+      S.duration = settings.duration; S.rounds = settings.rounds;
+      S.players = S.players.filter(p => p.connected);
+      S.players.forEach(p => p.score = 0);
+      S.round = 1; S.turnIndex = 0; S.log = []; S.phase = 'ready';
+      break;
+    case 'begin':
+      if (S.phase !== 'ready' || !(isActive || id === 'host')) return;
+      S.phase = 'countdown'; S.endsAt = Date.now() + 3200;
+      break;
+    case 'mark': {
+      if (S.phase !== 'playing' || !S.current) return;
+      const now = Date.now();
+      if (now - S.lastMark < 700) return;          // evita doppi tocchi da più telefoni
+      S.lastMark = now;
+      S.log.push({ n: S.current.n, ok: !!m.ok });
+      if (m.ok) activeP().score++;
+      S.current = draw();
+      if (!S.current) endTurn();
+      break;
+    }
+    case 'next':
+      if (S.phase !== 'turnEnd') return;
+      advance(); break;
+    case 'skip':
+      if (id !== 'host' || S.phase !== 'ready') return;
+      advance(); break;
+    case 'again':
+      if (id !== 'host') return;
+      S.phase = 'lobby'; S.players.forEach(p => p.score = 0); break;
+    default: return;
+  }
+  broadcast();
+}
+
+/* ---------------- CLIENT ---------------- */
+function joinRoom(code){
+  isHost = false; roomCode = code;
+  $('#homeMsg').textContent = 'Mi collego alla stanza ' + code + '…';
+  if (peer) try{ peer.destroy(); }catch(e){}
+  let joined = false;
+  peer = new Peer();
+  peer.on('open', id => {
+    myId = id;
+    hostConn = peer.connect(PREFIX + code, { reliable:true });
+    const t = setTimeout(() => { if (!joined) fail('La stanza ' + code + ' non risponde. Controlla il codice o che l\'host sia ancora connesso.'); }, 15000);
+    hostConn.on('open', () => hostConn.send({ type:'join', name:myName }));
+    hostConn.on('data', d => { if (d && d.type === 'state'){ if (!joined){ joined = true; clearTimeout(t); keepAwake(); } onState(d.state); } });
+    hostConn.on('close', () => { if (joined) fail('Connessione con l\'host persa. Puoi rientrare con lo stesso nome.'); });
+  });
+  peer.on('error', e => {
+    if (e.type === 'peer-unavailable') fail('Stanza ' + code + ' non trovata. Controlla il codice.');
+    else if (!joined) fail('Errore di connessione (' + e.type + ').');
+  });
+}
+function send(m){
+  if (isHost) handle('host', m);
+  else if (hostConn && hostConn.open) hostConn.send(m);
+}
+function fail(msg){ $('#errMsg').textContent = msg; show('v-err'); }
+
+/* ---------------- Ricezione stato & render ---------------- */
+function onState(st){
+  const prev = state;
+  state = st;
+  localEnd = performance.now() + st.remaining;
+  const me = st.players[st.turnIndex];
+  const iAmActive = me && me.id === myId;
+  if (prev && prev.phase === 'playing' && st.phase === 'playing' && st.log.length > prev.log.length){
+    const ok = st.log[st.log.length-1].ok;
+    flash(ok);
+    if (iAmActive){ beep(ok ? 880 : 300, .15, ok ? 'triangle' : 'sawtooth'); if (navigator.vibrate) navigator.vibrate(ok ? 60 : [30,40,30]); }
+  }
+  if (prev && prev.phase === 'playing' && st.phase === 'turnEnd' && iAmActive){ beep(200, .6, 'square', .2); if (navigator.vibrate) navigator.vibrate(400); }
+  if (st.phase === 'playing' && (!prev || prev.phase !== 'playing')) { lastTick = -1; tiltArmed = false; tiltFrom = performance.now() + 900; }
+  render();
+}
+
+function scoreList(el, sorted){
+  const ps = sorted ? [...state.players].sort((a,b) => b.score - a.score) : state.players;
+  el.innerHTML = ps.map(p => `<li><span class="dot ${p.connected?'':'off'}"></span>${esc(p.name)}${p.host?' <span class="tag">HOST</span>':''}${p.id===myId?' <span class="mute small">(tu)</span>':''}<span class="sc">${p.score}</span></li>`).join('');
+}
+function logHtml(log){ return log.map(l => `<span class="${l.ok?'ok':'ko'}">${esc(l.n)}</span>`).join(''); }
+
+function render(){
+  const st = state; if (!st) return;
+  const act = st.players[st.turnIndex];
+  const iAmActive = act && act.id === myId;
+  switch (st.phase){
+    case 'lobby': {
+      show('v-lobby');
+      $('#lCode').textContent = st.code;
+      renderQR();
+      $('#lPlayers').innerHTML = st.players.map(p => `<li><span class="dot ${p.connected?'':'off'}"></span>${esc(p.name)}${p.host?' <span class="tag">HOST</span>':''}${p.id===myId?' <span class="mute small">(tu)</span>':''}</li>`).join('');
+      $('#hostSettings').style.display = isHost ? 'block' : 'none';
+      $('#bStart').style.display = isHost ? 'block' : 'none';
+      $('#lWait').textContent = isHost ? (st.players.length < 2 ? 'Servono almeno 2 telefoni per giocare bene.' : st.players.length + ' giocatori pronti.') : 'In attesa che l\'host avvii la partita…';
+      break;
+    }
+    case 'ready':
+      show('v-ready');
+      $('#rRound').textContent = `Giro ${st.round} di ${st.rounds}`;
+      $('#rWho').textContent = iAmActive ? 'Te!' : act.name;
+      $('#rWho2').textContent = act.name;
+      $('#rMe').style.display = iAmActive ? 'grid' : 'none';
+      $('#rOther').style.display = iAmActive ? 'none' : 'grid';
+      $('#bReady').style.display = iAmActive || (isHost && !act.connected) ? 'block' : 'none';
+      $('#bReady').textContent = iAmActive ? 'Sono pronto' : 'Avvia per ' + act.name;
+      $('#bSkip').style.display = isHost && !iAmActive ? 'block' : 'none';
+      scoreList($('#rScores'), true);
+      break;
+    case 'countdown':
+      show('v-count');
+      $('#cWho').textContent = iAmActive ? 'Sulla fronte, schermo verso gli altri' : 'Tocca a ' + act.name;
+      break;
+    case 'playing':
+      if (iAmActive){
+        show('v-guess');
+        $('#gName').textContent = st.current ? st.current.n : '';
+        $('#gCat').textContent = st.current ? st.current.c : '';
+        $('#gCount').textContent = st.log.filter(l => l.ok).length + ' ✓';
+        const hue = (st.log.length * 47) % 360;
+        $('#v-guess').style.background = `hsl(${(48 + hue) % 360} 100% 62%)`;
+        requestAnimationFrame(fitName);
+      } else {
+        show('v-clue');
+        $('#kWho').textContent = 'Turno di ' + act.name;
+        $('#kWho2').textContent = act.name;
+        $('#kName').textContent = st.current ? st.current.n : '';
+        $('#kCat').textContent = st.current ? st.current.c : '';
+        $('#kLog').innerHTML = logHtml(st.log.slice().reverse());
+      }
+      break;
+    case 'turnEnd': {
+      show('v-turnend');
+      const ok = st.log.filter(l => l.ok).length;
+      $('#tTitle').textContent = `${iAmActive ? 'Hai' : act.name + ' ha'} indovinato ${ok} ${ok === 1 ? 'personaggio' : 'personaggi'}`;
+      $('#tLog').innerHTML = logHtml(st.log);
+      scoreList($('#tScores'), true);
+      break;
+    }
+    case 'over': {
+      show('v-over');
+      const sorted = [...st.players].sort((a,b) => b.score - a.score);
+      const top = sorted[0]; const tie = sorted.filter(p => p.score === top.score);
+      $('#oWinner').textContent = tie.length > 1 ? 'Pareggio tra ' + tie.map(p => p.name).join(' e ') : 'Vince ' + top.name + '!';
+      scoreList($('#oScores'), true);
+      $('#bAgain').style.display = isHost ? 'block' : 'none';
+      break;
+    }
+  }
+}
+
+function fitName(){
+  const el = $('#gName'), wrap = $('#gWrap');
+  if (!el.textContent) return;
+  let size = Math.min(wrap.clientWidth / 3.2, wrap.clientHeight * .8);
+  el.style.fontSize = size + 'px';
+  let guard = 60;
+  while ((el.scrollWidth > el.clientWidth || el.parentElement.scrollHeight > wrap.clientHeight * .92) && size > 18 && guard--){
+    size *= .9; el.style.fontSize = size + 'px';
+  }
+}
+window.addEventListener('resize', () => { if ($('#v-guess').classList.contains('on')) fitName(); });
+
+function flash(ok){
+  const f = $('#flash');
+  f.style.background = ok ? 'var(--mint)' : 'var(--coral)';
+  f.textContent = ok ? '✓' : '→';
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+}
+
+/* timer visivo */
+let lastTick = -1;
+function loop(){
+  if (state){
+    const rem = Math.max(0, localEnd - performance.now());
+    const s = Math.ceil(rem / 1000);
+    if (state.phase === 'countdown') $('#countNum').textContent = Math.max(1, Math.min(3, s));
+    if (state.phase === 'playing'){
+      const txt = s >= 60 ? Math.floor(s/60) + ':' + String(s%60).padStart(2,'0') : String(s);
+      ['#gTimer','#kTimer'].forEach(q => { const el = $(q); el.textContent = txt; el.classList.toggle('hot', s <= 10); });
+      const act = state.players[state.turnIndex];
+      if (act && act.id === myId && s <= 5 && s > 0 && s !== lastTick){ lastTick = s; beep(520, .07, 'sine', .15); }
+    }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* inclinazione: giù = indovinato, su = passa */
+let tiltOn = false, tiltArmed = false, tiltFrom = 0;
+window.addEventListener('deviceorientation', e => {
+  if (!tiltOn || !state || state.phase !== 'playing' || e.beta == null) return;
+  const act = state.players[state.turnIndex]; if (!act || act.id !== myId) return;
+  if (performance.now() < tiltFrom) return;
+  const r = Math.PI / 180;
+  const up = Math.cos(e.beta * r) * Math.cos((e.gamma || 0) * r); // +1 schermo al cielo, -1 schermo a terra
+  if (Math.abs(up) < .35){ tiltArmed = true; return; }
+  if (!tiltArmed) return;
+  if (up < -.7){ tiltArmed = false; send({ type:'mark', ok:true }); }
+  else if (up > .7){ tiltArmed = false; send({ type:'mark', ok:false }); }
+});
+
+/* QR */
+let qrFor = '';
+function shareUrl(){ return location.origin + location.pathname + '?room=' + roomCode; }
+function renderQR(){
+  if (qrFor === roomCode) return; qrFor = roomCode;
+  try{ const q = qrcode(0, 'M'); q.addData(shareUrl()); q.make(); $('#qr').innerHTML = q.createSvgTag({ margin:0, scalable:true }); }
+  catch(e){ $('#qr').style.display = 'none'; }
+}
+
+/* categorie (host) */
+function buildChips(){
+  $('#catChips').innerHTML = Object.entries(CATS).map(([k,v]) => `<button class="chip ${settings.cats.has(k)?'on':''}" data-cat="${k}">${v.label}</button>`).join('');
+}
+$('#catChips').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  const k = b.dataset.cat;
+  settings.cats.has(k) ? settings.cats.delete(k) : settings.cats.add(k);
+  b.classList.toggle('on', settings.cats.has(k));
+});
+
+/* ---------------- Eventi UI ---------------- */
+function getName(){
+  const n = $('#inName').value.trim().slice(0,16);
+  if (!n){ $('#inName').focus(); $('#homeMsg').textContent = 'Scrivi prima il tuo nome.'; return null; }
+  store.set('chisono-name', n); myName = n; beep(1, .01, 'sine', .001); return n;
+}
+$('#bCreate').onclick = () => { if (getName()) createRoom(); };
+$('#bJoin').onclick = () => {
+  if (!getName()) return;
+  const c = $('#inCode').value.trim().toUpperCase();
+  if (c.length !== 4){ $('#homeMsg').textContent = 'Il codice è di 4 caratteri.'; return; }
+  joinRoom(c);
+};
+$('#inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bJoin').click(); });
+$('#bStart').onclick = () => send({ type:'start' });
+$('#bReady').onclick = async () => {
+  const want = $('#tiltChk').checked;
+  if (want && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+    try{ tiltOn = (await DeviceOrientationEvent.requestPermission()) === 'granted'; }catch(e){ tiltOn = false; }
+    if (!tiltOn) toast('Inclinazione non disponibile: usa i tasti');
+  } else tiltOn = want;
+  beep(1, .01, 'sine', .001);
+  send({ type:'begin' });
+};
+$('#bSkip').onclick = () => send({ type:'skip' });
+$('#bNext').onclick = () => send({ type:'next' });
+$('#bAgain').onclick = () => send({ type:'again' });
+$('#bRetry').onclick = () => { if (isHost) location.reload(); else joinRoom(roomCode); };
+document.addEventListener('click', e => {
+  const m = e.target.closest('[data-mark]'); if (m) send({ type:'mark', ok: m.dataset.mark === '1' });
+  if (e.target.closest('[data-leave]')){ if (!isHost || confirm('Se esci, la partita finisce per tutti. Confermi?')) location.href = location.pathname; }
+});
+$('#bShare').onclick = async () => {
+  const url = shareUrl();
+  try{
+    if (navigator.share) await navigator.share({ title:'Chi sono?', text:'Entra nella stanza ' + roomCode, url });
+    else { await navigator.clipboard.writeText(url); toast('Link copiato'); }
+  }catch(e){}
+};
+window.addEventListener('beforeunload', e => { if (isHost && S && S.phase !== 'lobby'){ e.preventDefault(); e.returnValue = ''; } });
+
+/* init */
+(function init(){
+  const n = store.get('chisono-name'); if (n) $('#inName').value = n;
+  const r = new URLSearchParams(location.search).get('room');
+  if (r){ $('#inCode').value = r.toUpperCase().slice(0,4); $('#homeMsg').textContent = 'Scrivi il tuo nome e tocca Entra.'; }
+  if (typeof Peer === 'undefined') $('#homeMsg').textContent = 'Non riesco a caricare la libreria di rete: serve una connessione a internet.';
+})();
+</script>
+</body>
+</html>
