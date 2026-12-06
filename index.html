@@ -119,6 +119,7 @@ textarea{min-height:90px;font-size:16px;resize:vertical}
     <button class="btn ghost" id="bJoin" style="flex:.7">Entra</button>
   </div>
   <p class="mute small" id="homeMsg"></p>
+  <p class="mute small" style="margin-top:auto;opacity:.5;text-align:center">versione 3 · relay</p>
 </section>
 
 <!-- LOBBY -->
@@ -295,6 +296,19 @@ function mqConnect(url, will){
     c.on('error', () => {});
   });
 }
+// cerca la stanza: si iscrive allo stato e annuncia l'ingresso; basta lo stato "retained" o la risposta dell'host
+function findRoom(c, code, id, name, ms=6000){
+  return new Promise(resolve => {
+    const topic = T(code).state; let done = false, timer;
+    const finish = v => { if (done) return; done = true; clearTimeout(timer); clearInterval(ping); c.removeListener('message', onMsg); resolve(v); };
+    const onMsg = (t, payload) => { if (t === topic && payload.length) finish(payload.toString()); };
+    const hello = () => { try{ c.publish(T(code).up, JSON.stringify({ type:'join', name, from:id }), { qos:1 }); }catch(e){} };
+    c.on('message', onMsg);
+    c.subscribe(topic, { qos:1 }, () => hello());
+    const ping = setInterval(hello, 2000);
+    timer = setTimeout(() => finish(null), ms);
+  });
+}
 // legge lo stato "retained" di una stanza (null se la stanza non esiste)
 function peekRoom(c, code, ms=2500){
   return new Promise(resolve => {
@@ -443,7 +457,7 @@ function handle(id, m){
 async function joinRoom(code, preferred){
   isHost = false; roomCode = code;
   myId = myId || ('p_' + rid());
-  $('#homeMsg').textContent = 'Cerco la stanza ' + code + '…';
+  $('#homeMsg').textContent = 'Cerco la stanza ' + code + '… (fino a 15 secondi)';
   if (mq) try{ mq.end(true); }catch(e){}
   mq = null; joinedOnce = false;
   const order = [...BROKERS.keys()];
@@ -454,7 +468,7 @@ async function joinRoom(code, preferred){
     try{ c = await mqConnect(BROKERS[i], { topic:T(code).up, payload:JSON.stringify({ from:myId, type:'leave' }), qos:1, retain:false }); }
     catch(e){ continue; }
     reachable = true;
-    const found = await peekRoom(c, code, 3000);
+    const found = await findRoom(c, code, myId, myName, 6000);
     if (!found){ c.end(true); continue; }
     mq = c; brokerIdx = i;
     mq.on('message', (t, payload) => {
