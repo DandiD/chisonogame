@@ -7,7 +7,7 @@
 <title>Chi sono? · party game</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>
 :root{
@@ -256,7 +256,7 @@ function show(id){ $$('.view').forEach(v => v.classList.toggle('on', v.id === id
 
 let wakeLock = null;
 async function keepAwake(){ try{ if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && peer) keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mq) keepAwake(); });
 
 let actx = null;
 function beep(f=660, d=.12, type='sine', vol=.25){
@@ -271,36 +271,73 @@ function beep(f=660, d=.12, type='sine', vol=.25){
   }catch(e){}
 }
 
-/* ---------------- Stato di rete ---------------- */
-let peer = null, isHost = false, hostConn = null, myId = null, myName = '', roomCode = '';
-const conns = new Map();      // host: peerId -> connection
+/* ---------------- Stato di rete ----------------
+   Tutti i telefoni passano da un broker MQTT pubblico via WebSocket:
+   niente collegamenti diretti tra telefoni, quindi funziona con qualsiasi rete. */
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const NS = 'chisono-party-v2/';
+let mq = null, isHost = false, myId = null, myName = '', roomCode = '', brokerIdx = 0;
 let state = null;             // ultimo stato ricevuto (tutti)
 let localEnd = 0;             // scadenza locale del timer corrente
 let S = null;                 // stato autorevole (solo host)
+let joinedOnce = false, lastRejoin = 0, lastBroadcast = 0;
 const settings = { cats: new Set(Object.keys(CATS)), duration: 60, rounds: 2, custom: '' };
+const T = c => ({ state: NS + c + '/state', up: NS + c + '/up' });
+const rid = () => Math.random().toString(36).slice(2, 10);
 
-/* ---------------- HOST ---------------- */
-function createRoom(){
-  isHost = true; roomCode = code4();
-  $('#homeMsg').textContent = 'Creo la stanza…';
-  peer = new Peer(PREFIX + roomCode);
-  peer.on('open', () => {
-    myId = 'host';
-    S = { phase:'lobby', code:roomCode, players:[], turnIndex:0, round:1, rounds:2, duration:60, current:null, log:[], deck:[], endsAt:0, lastMark:0 };
-    S.players.push({ id:'host', name:myName, score:0, connected:true, host:true });
-    keepAwake(); buildChips(); broadcast();
-    setInterval(hostTick, 200);
-  });
-  peer.on('connection', conn => {
-    conn.on('data', d => handle(conn.peer, d, conn));
-    conn.on('close', () => { const p = S && S.players.find(x => x.id === conn.peer); conns.delete(conn.peer); if (p){ p.connected = false; broadcast(); } });
-  });
-  peer.on('disconnected', () => { try{ peer.reconnect(); }catch(e){} });
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id'){ peer.destroy(); createRoom(); return; }
-    if (!S) fail('Non riesco a creare la stanza (' + e.type + '). Controlla la connessione.');
+function mqConnect(url, will){
+  return new Promise((resolve, reject) => {
+    let c;
+    try{ c = mqtt.connect(url, { clientId:'cs_' + rid(), clean:true, connectTimeout:6000, reconnectPeriod:2000, keepalive:20, will }); }
+    catch(e){ reject(e); return; }
+    const t = setTimeout(() => { try{ c.end(true); }catch(e){} reject(new Error('timeout')); }, 7000);
+    c.once('connect', () => { clearTimeout(t); resolve(c); });
+    c.on('error', () => {});
   });
 }
+// legge lo stato "retained" di una stanza (null se la stanza non esiste)
+function peekRoom(c, code, ms=2500){
+  return new Promise(resolve => {
+    const topic = T(code).state; let done = false;
+    const onMsg = (t, payload) => { if (t !== topic || done) return; done = true; c.removeListener('message', onMsg); resolve(payload.length ? payload.toString() : null); };
+    c.on('message', onMsg);
+    c.subscribe(topic, { qos:1 });
+    setTimeout(() => { if (!done){ done = true; c.removeListener('message', onMsg); resolve(null); } }, ms);
+  });
+}
+
+/* ---------------- HOST ---------------- */
+async function createRoom(){
+  isHost = true; myId = 'host';
+  $('#homeMsg').textContent = 'Creo la stanza…';
+  for (let i = 0; i < BROKERS.length; i++){
+    for (let attempt = 0; attempt < 3; attempt++){
+      const code = code4();
+      let c;
+      try{ c = await mqConnect(BROKERS[i], { topic:T(code).state, payload:'', retain:true, qos:1 }); }
+      catch(e){ break; }                                  // broker irraggiungibile: provo il prossimo
+      if (await peekRoom(c, code, 1200)){ c.end(true); continue; }   // codice già usato
+      c.unsubscribe(T(code).state);
+      mq = c; brokerIdx = i; roomCode = code;
+      startHost(); return;
+    }
+  }
+  fail('Non riesco a collegarmi al server di gioco. Controlla la connessione e riprova.');
+}
+function startHost(){
+  S = { phase:'lobby', code:roomCode, players:[], turnIndex:0, round:1, rounds:2, duration:60, current:null, log:[], deck:[], endsAt:0, lastMark:0 };
+  S.players.push({ id:'host', name:myName, score:0, connected:true, host:true });
+  mq.subscribe(T(roomCode).up, { qos:1 });
+  mq.on('message', (t, payload) => {
+    if (t !== T(roomCode).up) return;
+    let m; try{ m = JSON.parse(payload.toString()); }catch(e){ return; }
+    if (m && m.from && m.from !== 'host') handle(m.from, m);
+  });
+  mq.on('connect', () => broadcast());                    // dopo una riconnessione ripubblico lo stato
+  keepAwake(); buildChips(); broadcast();
+  setInterval(hostTick, 200);
+}
+function closeRoom(){ try{ if (isHost && mq && roomCode) mq.publish(T(roomCode).state, '', { retain:true, qos:1 }); }catch(e){} }
 
 function publicState(){
   const { deck, lastMark, endsAt, ...rest } = S;
@@ -308,7 +345,8 @@ function publicState(){
 }
 function broadcast(){
   const st = publicState();
-  for (const c of conns.values()) if (c.open) { try{ c.send({ type:'state', state:st }); }catch(e){} }
+  lastBroadcast = Date.now();
+  try{ mq.publish(T(roomCode).state, JSON.stringify(st), { retain:true, qos:1 }); }catch(e){}
   onState(st);
 }
 function activeP(){ return S.players[S.turnIndex]; }
@@ -338,14 +376,17 @@ function hostTick(){
     broadcast();
   } else if (S.phase === 'playing' && now >= S.endsAt){
     endTurn(); broadcast();
+  } else if (S.phase === 'playing' && now - lastBroadcast > 4000){
+    broadcast();                                           // riallinea i timer di chi entra a metà
   }
 }
-function handle(id, m, conn){
+function handle(id, m){
   if (!S || !m) return;
   const isActive = activeP() && activeP().id === id;
   switch (m.type){
     case 'join': {
       let name = String(m.name || 'Giocatore').trim().slice(0,16) || 'Giocatore';
+      if (S.players.some(x => x.id === id)){ S.players.find(x => x.id === id).connected = true; break; }
       let p = S.players.find(x => x.name === name && !x.connected && !x.host);
       if (p){ p.id = id; p.connected = true; }
       else {
@@ -353,8 +394,11 @@ function handle(id, m, conn){
         while (S.players.some(x => x.name === name)) name = base + ' ' + k++;
         S.players.push({ id, name, score:0, connected:true });
       }
-      if (conn) conns.set(id, conn);
       break;
+    }
+    case 'leave': {
+      const p = S.players.find(x => x.id === id); if (!p) return;
+      p.connected = false; break;
     }
     case 'start':
       if (id !== 'host') return;
@@ -396,28 +440,42 @@ function handle(id, m, conn){
 }
 
 /* ---------------- CLIENT ---------------- */
-function joinRoom(code){
+async function joinRoom(code, preferred){
   isHost = false; roomCode = code;
-  $('#homeMsg').textContent = 'Mi collego alla stanza ' + code + '…';
-  if (peer) try{ peer.destroy(); }catch(e){}
-  let joined = false;
-  peer = new Peer();
-  peer.on('open', id => {
-    myId = id;
-    hostConn = peer.connect(PREFIX + code, { reliable:true });
-    const t = setTimeout(() => { if (!joined) fail('La stanza ' + code + ' non risponde. Controlla il codice o che l\'host sia ancora connesso.'); }, 15000);
-    hostConn.on('open', () => hostConn.send({ type:'join', name:myName }));
-    hostConn.on('data', d => { if (d && d.type === 'state'){ if (!joined){ joined = true; clearTimeout(t); keepAwake(); } onState(d.state); } });
-    hostConn.on('close', () => { if (joined) fail('Connessione con l\'host persa. Puoi rientrare con lo stesso nome.'); });
-  });
-  peer.on('error', e => {
-    if (e.type === 'peer-unavailable') fail('Stanza ' + code + ' non trovata. Controlla il codice.');
-    else if (!joined) fail('Errore di connessione (' + e.type + ').');
-  });
+  myId = myId || ('p_' + rid());
+  $('#homeMsg').textContent = 'Cerco la stanza ' + code + '…';
+  if (mq) try{ mq.end(true); }catch(e){}
+  mq = null; joinedOnce = false;
+  const order = [...BROKERS.keys()];
+  if (preferred != null && BROKERS[preferred]) order.unshift(...order.splice(preferred, 1));
+  let reachable = false;
+  for (const i of order){
+    let c;
+    try{ c = await mqConnect(BROKERS[i], { topic:T(code).up, payload:JSON.stringify({ from:myId, type:'leave' }), qos:1, retain:false }); }
+    catch(e){ continue; }
+    reachable = true;
+    const found = await peekRoom(c, code, 3000);
+    if (!found){ c.end(true); continue; }
+    mq = c; brokerIdx = i;
+    mq.on('message', (t, payload) => {
+      if (t !== T(code).state) return;
+      if (!payload.length){ if (joinedOnce) fail('L\'host si è disconnesso. Se rientra, la partita riprende da sola.'); return; }
+      let st; try{ st = JSON.parse(payload.toString()); }catch(e){ return; }
+      onState(st);
+      if (!st.players.some(p => p.id === myId) && Date.now() - lastRejoin > 3000){ lastRejoin = Date.now(); sendJoin(); }
+    });
+    mq.on('connect', () => sendJoin());                    // riconnessione automatica
+    joinedOnce = true; keepAwake();
+    sendJoin();
+    try{ onState(JSON.parse(found)); }catch(e){}
+    return;
+  }
+  fail(reachable ? 'Stanza ' + code + ' non trovata. Controlla il codice o chiedi all\'host di ricrearla.' : 'Non riesco a collegarmi al server di gioco. Controlla la connessione.');
 }
+function sendJoin(){ send({ type:'join', name:myName }); }
 function send(m){
   if (isHost) handle('host', m);
-  else if (hostConn && hostConn.open) hostConn.send(m);
+  else if (mq) try{ mq.publish(T(roomCode).up, JSON.stringify({ ...m, from:myId }), { qos:1 }); }catch(e){}
 }
 function fail(msg){ $('#errMsg').textContent = msg; show('v-err'); }
 
@@ -566,7 +624,7 @@ window.addEventListener('deviceorientation', e => {
 
 /* QR */
 let qrFor = '';
-function shareUrl(){ return location.origin + location.pathname + '?room=' + roomCode; }
+function shareUrl(){ return location.origin + location.pathname + '?room=' + roomCode + (brokerIdx ? '&b=' + brokerIdx : ''); }
 function renderQR(){
   if (qrFor === roomCode) return; qrFor = roomCode;
   try{ const q = qrcode(0, 'M'); q.addData(shareUrl()); q.make(); $('#qr').innerHTML = q.createSvgTag({ margin:0, scalable:true }); }
@@ -595,7 +653,7 @@ $('#bJoin').onclick = () => {
   if (!getName()) return;
   const c = $('#inCode').value.trim().toUpperCase();
   if (c.length !== 4){ $('#homeMsg').textContent = 'Il codice è di 4 caratteri.'; return; }
-  joinRoom(c);
+  joinRoom(c, urlBroker);
 };
 $('#inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bJoin').click(); });
 $('#bStart').onclick = () => send({ type:'start' });
@@ -611,10 +669,10 @@ $('#bReady').onclick = async () => {
 $('#bSkip').onclick = () => send({ type:'skip' });
 $('#bNext').onclick = () => send({ type:'next' });
 $('#bAgain').onclick = () => send({ type:'again' });
-$('#bRetry').onclick = () => { if (isHost) location.reload(); else joinRoom(roomCode); };
+$('#bRetry').onclick = () => { if (isHost) location.reload(); else joinRoom(roomCode, brokerIdx); };
 document.addEventListener('click', e => {
   const m = e.target.closest('[data-mark]'); if (m) send({ type:'mark', ok: m.dataset.mark === '1' });
-  if (e.target.closest('[data-leave]')){ if (!isHost || confirm('Se esci, la partita finisce per tutti. Confermi?')) location.href = location.pathname; }
+  if (e.target.closest('[data-leave]')){ if (!isHost || confirm('Se esci, la partita finisce per tutti. Confermi?')){ closeRoom(); if (!isHost) send({ type:'leave' }); setTimeout(() => location.href = location.pathname, 300); } }
 });
 $('#bShare').onclick = async () => {
   const url = shareUrl();
@@ -624,13 +682,15 @@ $('#bShare').onclick = async () => {
   }catch(e){}
 };
 window.addEventListener('beforeunload', e => { if (isHost && S && S.phase !== 'lobby'){ e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('pagehide', () => { if (isHost) closeRoom(); else if (mq) send({ type:'leave' }); });
 
+let urlBroker = null;
 /* init */
 (function init(){
   const n = store.get('chisono-name'); if (n) $('#inName').value = n;
-  const r = new URLSearchParams(location.search).get('room');
+  const qs = new URLSearchParams(location.search); const r = qs.get('room'); urlBroker = qs.get('b') != null ? +qs.get('b') : null;
   if (r){ $('#inCode').value = r.toUpperCase().slice(0,4); $('#homeMsg').textContent = 'Scrivi il tuo nome e tocca Entra.'; }
-  if (typeof Peer === 'undefined') $('#homeMsg').textContent = 'Non riesco a caricare la libreria di rete: serve una connessione a internet.';
+  if (typeof mqtt === 'undefined') $('#homeMsg').textContent = 'Non riesco a caricare la libreria di rete: serve una connessione a internet.';
 })();
 </script>
 </body>
